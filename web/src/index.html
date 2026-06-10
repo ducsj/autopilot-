@@ -1,0 +1,873 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="description" content="ESP32-C3 SCARA Robot Controller - 5-bar parallel SCARA with 28BYJ-48 stepper motors">
+    <title>SCARA Robot Controller</title>
+    
+    <!-- Favicon -->
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🤖</text></svg>">
+    
+    <!-- Styles -->
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        :root {
+            --primary: #00d4ff;
+            --secondary: #7b68ee;
+            --success: #2ed573;
+            --danger: #ff4757;
+            --warning: #ffa502;
+            --bg-dark: #1a1a2e;
+            --bg-card: #16213e;
+            --bg-input: #0f0f23;
+            --text: #ffffff;
+            --text-muted: #888;
+            --border: #333;
+        }
+        
+        body {
+            font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+            background: var(--bg-dark);
+            color: var(--text);
+            min-height: 100vh;
+            line-height: 1.5;
+        }
+        
+        /* Header */
+        .header {
+            background: linear-gradient(135deg, var(--primary) 0%, var(--secondary) 100%);
+            padding: 20px;
+            text-align: center;
+            box-shadow: 0 4px 20px rgba(0, 212, 255, 0.3);
+        }
+        
+        .header h1 {
+            font-size: 24px;
+            font-weight: 600;
+            color: #000;
+        }
+        
+        .header .subtitle {
+            font-size: 12px;
+            color: rgba(0,0,0,0.7);
+            margin-top: 5px;
+        }
+        
+        /* Connection Status */
+        .connection-status {
+            position: fixed;
+            top: 10px;
+            right: 10px;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: var(--danger);
+            z-index: 1000;
+            transition: background 0.3s;
+        }
+        
+        .connection-status.connected {
+            background: var(--success);
+        }
+        
+        /* Main Container */
+        .container {
+            max-width: 600px;
+            margin: 0 auto;
+            padding: 15px;
+        }
+        
+        /* Cards */
+        .card {
+            background: var(--bg-card);
+            border-radius: 12px;
+            padding: 20px;
+            margin-bottom: 15px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.2);
+        }
+        
+        .card h3 {
+            font-size: 14px;
+            color: var(--primary);
+            margin-bottom: 15px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        /* Status Grid */
+        .status-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+        }
+        
+        .status-item {
+            background: var(--bg-input);
+            padding: 12px;
+            border-radius: 8px;
+            text-align: center;
+        }
+        
+        .status-item label {
+            font-size: 10px;
+            color: var(--text-muted);
+            display: block;
+            margin-bottom: 4px;
+            text-transform: uppercase;
+        }
+        
+        .status-item span {
+            font-size: 16px;
+            font-weight: 600;
+            color: var(--primary);
+        }
+        
+        .status-item .busy {
+            color: var(--warning);
+        }
+        
+        .status-item .idle {
+            color: var(--success);
+        }
+        
+        /* Input Fields */
+        .input-group {
+            margin-bottom: 10px;
+        }
+        
+        .input-group label {
+            display: block;
+            font-size: 12px;
+            color: var(--text-muted);
+            margin-bottom: 5px;
+        }
+        
+        input[type="number"],
+        input[type="text"] {
+            width: 100%;
+            padding: 12px 15px;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            background: var(--bg-input);
+            color: var(--text);
+            font-size: 16px;
+            transition: border-color 0.3s;
+        }
+        
+        input:focus {
+            outline: none;
+            border-color: var(--primary);
+        }
+        
+        /* Buttons */
+        .btn {
+            width: 100%;
+            padding: 14px 20px;
+            border: none;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: transform 0.1s, box-shadow 0.3s;
+            margin: 5px 0;
+        }
+        
+        .btn:active {
+            transform: scale(0.98);
+        }
+        
+        .btn-primary {
+            background: var(--primary);
+            color: #000;
+        }
+        
+        .btn-secondary {
+            background: var(--border);
+            color: var(--text);
+        }
+        
+        .btn-success {
+            background: var(--success);
+            color: #000;
+        }
+        
+        .btn-danger {
+            background: var(--danger);
+            color: var(--text);
+        }
+        
+        .btn-warning {
+            background: var(--warning);
+            color: #000;
+        }
+        
+        .btn-row {
+            display: flex;
+            gap: 10px;
+        }
+        
+        .btn-row .btn {
+            flex: 1;
+        }
+        
+        /* Speed Slider */
+        .slider-container {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+        
+        input[type="range"] {
+            flex: 1;
+            height: 6px;
+            -webkit-appearance: none;
+            background: var(--border);
+            border-radius: 3px;
+        }
+        
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 20px;
+            height: 20px;
+            background: var(--primary);
+            border-radius: 50%;
+            cursor: pointer;
+        }
+        
+        .slider-value {
+            min-width: 50px;
+            text-align: center;
+            font-weight: 600;
+            color: var(--primary);
+        }
+        
+        /* G-code Area */
+        textarea {
+            width: 100%;
+            height: 120px;
+            padding: 12px;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            background: var(--bg-input);
+            color: var(--text);
+            font-family: 'Consolas', 'Monaco', monospace;
+            font-size: 13px;
+            resize: none;
+        }
+        
+        /* Log */
+        .log-container {
+            background: var(--bg-input);
+            padding: 12px;
+            border-radius: 8px;
+            height: 150px;
+            overflow-y: auto;
+            font-family: 'Consolas', monospace;
+            font-size: 11px;
+        }
+        
+        .log-entry {
+            margin-bottom: 4px;
+            padding: 4px 0;
+            border-bottom: 1px solid rgba(255,255,255,0.05);
+        }
+        
+        .log-time {
+            color: var(--text-muted);
+            margin-right: 8px;
+        }
+        
+        .log-message { color: var(--text); }
+        .log-error { color: var(--danger); }
+        .log-success { color: var(--success); }
+        
+        /* Canvas / Grid */
+        .canvas-container {
+            position: relative;
+            width: 100%;
+            aspect-ratio: 1;
+            background: var(--bg-input);
+            border-radius: 8px;
+            overflow: hidden;
+        }
+        
+        #robotCanvas {
+            width: 100%;
+            height: 100%;
+        }
+        
+        /* Progress Bar */
+        .progress-bar {
+            height: 4px;
+            background: var(--border);
+            border-radius: 2px;
+            overflow: hidden;
+            margin-top: 10px;
+        }
+        
+        .progress-fill {
+            height: 100%;
+            background: var(--primary);
+            width: 0%;
+            transition: width 0.3s;
+        }
+        
+        /* Coordinates Display */
+        .coords-display {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 10px;
+            padding: 10px;
+            background: var(--bg-input);
+            border-radius: 8px;
+        }
+        
+        .coord {
+            text-align: center;
+        }
+        
+        .coord label {
+            font-size: 10px;
+            color: var(--text-muted);
+        }
+        
+        .coord span {
+            font-size: 18px;
+            font-weight: 600;
+            color: var(--primary);
+        }
+        
+        /* Loading Spinner */
+        .spinner {
+            display: inline-block;
+            width: 16px;
+            height: 16px;
+            border: 2px solid var(--border);
+            border-top-color: var(--primary);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+        
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        
+        /* Footer */
+        .footer {
+            text-align: center;
+            padding: 20px;
+            color: var(--text-muted);
+            font-size: 11px;
+        }
+        
+        /* Responsive */
+        @media (max-width: 480px) {
+            .status-grid {
+                grid-template-columns: repeat(2, 1fr);
+            }
+        }
+    </style>
+</head>
+<body>
+    <!-- Connection Status Indicator -->
+    <div class="connection-status" id="connectionStatus"></div>
+    
+    <!-- Header -->
+    <div class="header">
+        <h1>🤖 SCARA Robot Controller</h1>
+        <div class="subtitle">ESP32-C3 + 28BYJ-48 Stepper Motors</div>
+    </div>
+    
+    <div class="container">
+        <!-- Robot Visualization -->
+        <div class="card">
+            <h3>📍 Robot Position</h3>
+            <div class="canvas-container">
+                <canvas id="robotCanvas"></canvas>
+            </div>
+            <div class="coords-display">
+                <div class="coord">
+                    <label>X (mm)</label>
+                    <span id="coordX">0.0</span>
+                </div>
+                <div class="coord">
+                    <label>Y (mm)</label>
+                    <span id="coordY">100.0</span>
+                </div>
+                <div class="coord">
+                    <label>State</label>
+                    <span id="coordState" class="idle">Idle</span>
+                </div>
+            </div>
+            <div class="progress-bar">
+                <div class="progress-fill" id="progressFill"></div>
+            </div>
+        </div>
+        
+        <!-- Status -->
+        <div class="card">
+            <h3>📊 System Status</h3>
+            <div class="status-grid">
+                <div class="status-item">
+                    <label>Left Motor</label>
+                    <span id="leftAngle">0.0°</span>
+                </div>
+                <div class="status-item">
+                    <label>Right Motor</label>
+                    <span id="rightAngle">0.0°</span>
+                </div>
+                <div class="status-item">
+                    <label>Left Steps</label>
+                    <span id="leftSteps">0</span>
+                </div>
+                <div class="status-item">
+                    <label>Right Steps</label>
+                    <span id="rightSteps">0</span>
+                </div>
+                <div class="status-item">
+                    <label>Pen</label>
+                    <span id="penState">Raised</span>
+                </div>
+                <div class="status-item">
+                    <label>Speed</label>
+                    <span id="currentSpeed">20</span>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Move Controls -->
+        <div class="card">
+            <h3>🎯 Move Robot</h3>
+            <div class="input-group">
+                <label>X Position (mm)</label>
+                <input type="number" id="moveX" value="0" step="1" min="-80" max="80">
+            </div>
+            <div class="input-group">
+                <label>Y Position (mm)</label>
+                <input type="number" id="moveY" value="100" step="1" min="30" max="165">
+            </div>
+            <button class="btn btn-primary" onclick="moveTo()">
+                <span id="moveBtnText">▶ Move to Position</span>
+            </button>
+            <div class="btn-row">
+                <button class="btn btn-secondary" onclick="home()">🏠 Home</button>
+                <button class="btn btn-secondary" onclick="assembly()">🔧 Assembly</button>
+            </div>
+        </div>
+        
+        <!-- Pen Control -->
+        <div class="card">
+            <h3>✏️ Pen Control</h3>
+            <div class="btn-row">
+                <button class="btn btn-success" onclick="penUp()">⬆ Raise Pen</button>
+                <button class="btn btn-primary" onclick="penDown()">⬇ Lower Pen</button>
+            </div>
+        </div>
+        
+        <!-- Speed Control -->
+        <div class="card">
+            <h3>⚡ Speed Control</h3>
+            <div class="slider-container">
+                <input type="range" id="speedSlider" min="5" max="50" value="20">
+                <span class="slider-value" id="speedValue">20</span>
+            </div>
+            <span style="font-size: 11px; color: var(--text-muted);">mm/s (5-50)</span>
+            <button class="btn btn-secondary" onclick="setSpeed()">Apply Speed</button>
+        </div>
+        
+        <!-- G-code -->
+        <div class="card">
+            <h3>📝 G-Code Terminal</h3>
+            <textarea id="gcodeInput" placeholder="M3 (pen down)
+G1 X20 Y100 F20
+G1 X-20 Y100
+M5 (pen up)"></textarea>
+            <button class="btn btn-primary" onclick="sendGcode()">▶ Send G-Code</button>
+        </div>
+        
+        <!-- Calibration -->
+        <div class="card">
+            <h3>🔧 Calibration</h3>
+            <div class="btn-row">
+                <div class="input-group" style="flex:1">
+                    <label>Left Offset</label>
+                    <input type="number" id="calLeft" value="0">
+                </div>
+                <div class="input-group" style="flex:1">
+                    <label>Right Offset</label>
+                    <input type="number" id="calRight" value="0">
+                </div>
+            </div>
+            <button class="btn btn-secondary" onclick="saveCalibration()">Save Calibration</button>
+            <button class="btn btn-warning" onclick="resetCalibration()">Reset to Zero</button>
+        </div>
+        
+        <!-- System -->
+        <div class="card">
+            <h3>⚙️ System</h3>
+            <div class="btn-row">
+                <button class="btn btn-danger" onclick="estop()">⏹ Emergency Stop</button>
+                <button class="btn btn-secondary" onclick="restart()">🔄 Restart</button>
+            </div>
+        </div>
+        
+        <!-- Log -->
+        <div class="card">
+            <h3>📋 Activity Log</h3>
+            <div class="log-container" id="logContainer">
+                <div class="log-entry">
+                    <span class="log-time">--:--:--</span>
+                    <span class="log-message">System initialized</span>
+                </div>
+            </div>
+            <button class="btn btn-secondary" onclick="clearLog()" style="margin-top:10px;">Clear Log</button>
+        </div>
+    </div>
+    
+    <!-- Footer -->
+    <div class="footer">
+        <p>ESP32-C3 SCARA Robot Controller v1.0</p>
+        <p>5-bar Parallel SCARA | D=50mm L1=70mm L2=100mm</p>
+    </div>
+    
+    <script>
+        // =====================================================================
+        // GLOBAL VARIABLES
+        // =====================================================================
+        
+        const API_BASE = '';
+        let updateInterval = null;
+        let isMoving = false;
+        
+        // =====================================================================
+        // LOGGING
+        // =====================================================================
+        
+        function log(message, type = 'info') {
+            const container = document.getElementById('logContainer');
+            const time = new Date().toLocaleTimeString();
+            const entry = document.createElement('div');
+            entry.className = 'log-entry';
+            
+            let className = 'log-message';
+            if (type === 'error') className = 'log-error';
+            if (type === 'success') className = 'log-success';
+            
+            entry.innerHTML = `<span class="log-time">${time}</span><span class="${className}">${message}</span>`;
+            container.appendChild(entry);
+            container.scrollTop = container.scrollHeight;
+        }
+        
+        function clearLog() {
+            document.getElementById('logContainer').innerHTML = '';
+            log('Log cleared');
+        }
+        
+        // =====================================================================
+        // API FUNCTIONS
+        // =====================================================================
+        
+        async function apiGet(endpoint) {
+            try {
+                const response = await fetch(API_BASE + endpoint);
+                return await response.json();
+            } catch (error) {
+                log('API Error: ' + error.message, 'error');
+                return null;
+            }
+        }
+        
+        async function apiPost(endpoint, data) {
+            try {
+                const response = await fetch(API_BASE + endpoint, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(data)
+                });
+                return await response.text();
+            } catch (error) {
+                log('API Error: ' + error.message, 'error');
+                return null;
+            }
+        }
+        
+        // =====================================================================
+        // UPDATE STATUS
+        // =====================================================================
+        
+        async function updateStatus() {
+            const data = await apiGet('/status');
+            if (!data) {
+                document.getElementById('connectionStatus').classList.remove('connected');
+                return;
+            }
+            
+            document.getElementById('connectionStatus').classList.add('connected');
+            
+            // Update coordinates display
+            document.getElementById('coordX').textContent = data.x.toFixed(1);
+            document.getElementById('coordY').textContent = data.y.toFixed(1);
+            
+            // Update state
+            const stateEl = document.getElementById('coordState');
+            stateEl.textContent = data.busy ? 'Moving' : 'Idle';
+            stateEl.className = data.busy ? 'busy' : 'idle';
+            
+            // Update status grid
+            document.getElementById('leftAngle').textContent = data.leftAngle.toFixed(1) + '°';
+            document.getElementById('rightAngle').textContent = data.rightAngle.toFixed(1) + '°';
+            document.getElementById('leftSteps').textContent = data.leftSteps;
+            document.getElementById('rightSteps').textContent = data.rightSteps;
+            document.getElementById('penState').textContent = data.penUp ? 'Raised' : 'Lowered';
+            document.getElementById('currentSpeed').textContent = data.speed;
+            
+            // Update progress bar
+            isMoving = data.busy;
+            document.getElementById('progressFill').style.width = data.busy ? '50%' : '0%';
+            
+            // Update move button
+            const moveBtn = document.getElementById('moveBtnText');
+            moveBtn.textContent = data.busy ? '⏳ Moving...' : '▶ Move to Position';
+            
+            // Update canvas
+            drawRobot(data.x, data.y);
+        }
+        
+        // =====================================================================
+        // ROBOT CONTROLS
+        // =====================================================================
+        
+        async function moveTo() {
+            if (isMoving) {
+                log('Robot is already moving!', 'warning');
+                return;
+            }
+            
+            const x = parseFloat(document.getElementById('moveX').value);
+            const y = parseFloat(document.getElementById('moveY').value);
+            
+            log(`Moving to X=${x}, Y=${y}...`);
+            const result = await apiPost('/move', { x, y });
+            
+            if (result === 'OK') {
+                log(`Started movement to (${x}, ${y})`, 'success');
+            }
+        }
+        
+        async function home() {
+            log('Homing robot...');
+            const result = await apiPost('/home', {});
+            if (result === 'OK') {
+                document.getElementById('moveX').value = '0';
+                document.getElementById('moveY').value = '100';
+                log('Homing complete', 'success');
+            }
+        }
+        
+        async function assembly() {
+            log('Moving to assembly position...');
+            const result = await apiPost('/assembly', {});
+            if (result === 'OK') {
+                log('Assembly position', 'success');
+            }
+        }
+        
+        async function penUp() {
+            log('Raising pen...');
+            const result = await apiPost('/pen', { up: true });
+            if (result === 'OK') {
+                log('Pen raised', 'success');
+            }
+        }
+        
+        async function penDown() {
+            log('Lowering pen...');
+            const result = await apiPost('/pen', { down: true });
+            if (result === 'OK') {
+                log('Pen lowered', 'success');
+            }
+        }
+        
+        async function setSpeed() {
+            const speed = parseInt(document.getElementById('speedSlider').value);
+            const result = await apiPost('/speed', { speed });
+            if (result === 'OK') {
+                log(`Speed set to ${speed} mm/s`, 'success');
+            }
+        }
+        
+        async function sendGcode() {
+            const gcode = document.getElementById('gcodeInput').value.trim();
+            if (!gcode) {
+                log('Please enter G-code', 'warning');
+                return;
+            }
+            
+            log(`Sending G-code: ${gcode.substring(0, 50)}...`);
+            const result = await apiPost('/gcode', { gcode });
+            if (result === 'OK') {
+                document.getElementById('gcodeInput').value = '';
+                log('G-code sent', 'success');
+            }
+        }
+        
+        async function saveCalibration() {
+            const left = parseInt(document.getElementById('calLeft').value);
+            const right = parseInt(document.getElementById('calRight').value);
+            
+            log(`Saving calibration: L=${left}, R=${right}...`);
+            const result = await apiPost('/calibration', { left, right });
+            if (result === 'OK') {
+                log('Calibration saved', 'success');
+            }
+        }
+        
+        async function resetCalibration() {
+            document.getElementById('calLeft').value = '0';
+            document.getElementById('calRight').value = '0';
+            await saveCalibration();
+        }
+        
+        async function estop() {
+            if (!confirm('EMERGENCY STOP?\nThis will immediately stop all motors.')) return;
+            
+            log('EMERGENCY STOP!', 'error');
+            const result = await apiPost('/estop', {});
+            isMoving = false;
+        }
+        
+        async function restart() {
+            if (!confirm('Restart the robot controller?')) return;
+            
+            log('Restarting...', 'warning');
+            await apiPost('/restart', {});
+        }
+        
+        // =====================================================================
+        // CANVAS DRAWING
+        // =====================================================================
+        
+        function drawRobot(x, y) {
+            const canvas = document.getElementById('robotCanvas');
+            const ctx = canvas.getContext('2d');
+            
+            // Set canvas size
+            canvas.width = canvas.offsetWidth * 2;
+            canvas.height = canvas.offsetHeight * 2;
+            ctx.scale(2, 2);
+            
+            const w = canvas.offsetWidth;
+            const h = canvas.offsetHeight;
+            const cx = w / 2;
+            const cy = h / 2;
+            const scale = Math.min(w, h) / 200; // 200mm = canvas width
+            
+            // Clear
+            ctx.fillStyle = '#0f0f23';
+            ctx.fillRect(0, 0, w, h);
+            
+            // Draw grid
+            ctx.strokeStyle = '#222';
+            ctx.lineWidth = 0.5;
+            for (let i = -80; i <= 80; i += 20) {
+                const px = cx + i * scale;
+                ctx.beginPath();
+                ctx.moveTo(px, 0);
+                ctx.lineTo(px, h);
+                ctx.stroke();
+            }
+            for (let i = 0; i <= 160; i += 20) {
+                const py = cy - i * scale;
+                ctx.beginPath();
+                ctx.moveTo(0, py);
+                ctx.lineTo(w, py);
+                ctx.stroke();
+            }
+            
+            // Draw origin
+            ctx.fillStyle = '#444';
+            ctx.beginPath();
+            ctx.arc(cx, cy, 3, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // Calculate motor positions
+            const halfD = 25 * scale; // 50mm / 2
+            const leftMotorX = cx - halfD;
+            const rightMotorX = cx + halfD;
+            const motorY = cy;
+            
+            // Calculate pen position
+            const penX = cx + x * scale;
+            const penY = cy - y * scale;
+            
+            // Draw motors
+            ctx.fillStyle = '#00d4ff';
+            ctx.beginPath();
+            ctx.arc(leftMotorX, motorY, 6, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#7b68ee';
+            ctx.beginPath();
+            ctx.arc(rightMotorX, motorY, 6, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // Draw arms (simplified - actual IK would calculate elbow positions)
+            ctx.strokeStyle = '#555';
+            ctx.lineWidth = 3;
+            
+            // Left arm
+            ctx.beginPath();
+            ctx.moveTo(leftMotorX, motorY);
+            ctx.lineTo(penX - 10, penY);
+            ctx.stroke();
+            
+            // Right arm
+            ctx.beginPath();
+            ctx.moveTo(rightMotorX, motorY);
+            ctx.lineTo(penX + 10, penY);
+            ctx.stroke();
+            
+            // Draw pen
+            ctx.fillStyle = '#2ed573';
+            ctx.beginPath();
+            ctx.arc(penX, penY, 5, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // Draw pen tip line
+            ctx.strokeStyle = '#2ed573';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(penX, penY);
+            ctx.lineTo(penX, penY + 15);
+            ctx.stroke();
+        }
+        
+        // =====================================================================
+        // EVENT LISTENERS
+        // =====================================================================
+        
+        document.getElementById('speedSlider').addEventListener('input', function() {
+            document.getElementById('speedValue').textContent = this.value;
+        });
+        
+        // =====================================================================
+        // INITIALIZATION
+        // =====================================================================
+        
+        // Start update loop
+        updateStatus();
+        updateInterval = setInterval(updateStatus, 500);
+        
+        // Initial draw
+        drawRobot(0, 100);
+        
+        log('Web interface connected');
+    </script>
+</body>
+</html>

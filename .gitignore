@@ -1,0 +1,25 @@
+# Build output
+.pio/
+.vscode/
+build/
+dist/
+*.pyc
+__pycache__/
+
+# Compiled files
+*.bin
+*.elf
+*.map
+
+# IDE
+.idea/
+*.swp
+.DS_Store
+
+# Logs
+*.log
+
+# Temporary
+tmp/
+temp/
+*.tmp
